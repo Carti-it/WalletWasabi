@@ -5,6 +5,7 @@ using Nito.AsyncEx;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -827,6 +828,7 @@ public class Global
 		}
 
 		// Append the missing headers.
+		var sw = Stopwatch.StartNew();
 		using var connection = _blockHeaderSqliteRepository.CreateConnection();
 		using var transaction = connection.BeginTransaction();
 
@@ -845,7 +847,7 @@ public class Global
 		}
 
 		transaction.Commit();
-		Logger.LogInfo($"Saved {count} block headers.");
+		Logger.LogInfo($"Saved {count} block headers in {sw.ElapsedMilliseconds} ms.");
 	}
 
 	public async Task DisposeAsync()
