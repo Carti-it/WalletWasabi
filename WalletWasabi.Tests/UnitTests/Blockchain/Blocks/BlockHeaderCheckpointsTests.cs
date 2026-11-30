@@ -10,24 +10,34 @@ namespace WalletWasabi.Tests.UnitTests.Blockchain.Blocks;
 /// </summary>
 public class BlockHeaderCheckpointsTests
 {
-	public static TheoryData<Network> Networks => [Network.Main, Network.TestNet, Network.RegTest, Bitcoin.Instance.Signet];
-
 	[Theory]
-	[MemberData(nameof(Networks))]
-	public void EveryFilterCheckpointHasABaseInItsDifficultyPeriod(Network network)
+	[InlineData("Main")]
+	[InlineData("TestNet")]
+	[InlineData("RegTest")]
+	[InlineData("Signet")]
+	public void GetCheckpoint(string networkName)
 	{
+		var network = networkName switch
+		{
+			"Main" => Network.Main,
+			"TestNet" => Network.TestNet,
+			"RegTest" => Network.RegTest,
+			"Signet" => Bitcoin.Instance.Signet,
+			_ => throw new ArgumentOutOfRangeException(nameof(networkName))
+		};
+
 		foreach (var checkpoint in FilterCheckpoints.GetCheckpointsByNetwork(network))
 		{
 			var checkpointHeight = checkpoint.Header.Height.Height;
-			var (height, header) = BlockHeaderCheckpoints.GetCheckpoint(network, checkpointHeight);
+			var headerCheckpoint = BlockHeaderCheckpoints.GetCheckpoint(network, checkpointHeight);
 
-			Assert.Equal(0u, height % 2016);
-			Assert.InRange(height, checkpointHeight - checkpointHeight % 2016, checkpointHeight);
-			Assert.True(header.CheckProofOfWork());
+			Assert.Equal(0u, headerCheckpoint.Height % 2016);
+			Assert.InRange(headerCheckpoint.Height, checkpointHeight - checkpointHeight % 2016, checkpointHeight);
+			Assert.True(headerCheckpoint.Header.CheckProofOfWork());
 
-			if (height == checkpointHeight)
+			if (headerCheckpoint.Height == checkpointHeight)
 			{
-				Assert.Equal(checkpoint.Header.BlockHash, header.GetHash());
+				Assert.Equal(checkpoint.Header.BlockHash, headerCheckpoint.Header.GetHash());
 			}
 		}
 	}
