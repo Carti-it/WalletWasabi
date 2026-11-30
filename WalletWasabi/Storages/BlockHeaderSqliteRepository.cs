@@ -1,8 +1,6 @@
 using Microsoft.Data.Sqlite;
 using System.Diagnostics.CodeAnalysis;
 using WalletWasabi.Blockchain.Blocks;
-using WalletWasabi.Models;
-using static WalletWasabi.Userfacing.Bip321.Bip321UriParser;
 
 namespace WalletWasabi.Storages;
 
