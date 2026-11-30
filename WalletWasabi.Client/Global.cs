@@ -1,3 +1,7 @@
+using NBitcoin;
+using NBitcoin.Protocol;
+using NBitcoin.RPC;
+using Nito.AsyncEx;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -8,10 +12,6 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using NBitcoin;
-using NBitcoin.Protocol;
-using NBitcoin.RPC;
-using Nito.AsyncEx;
 using WalletWasabi.BitcoinP2p;
 using WalletWasabi.BitcoinRpc;
 using WalletWasabi.Blockchain.BlockFilters;
@@ -195,9 +195,9 @@ public class Global
 			return;
 		}
 
-		var blockHeaders = _blockHeaderSqliteRepository.FetchAll(checkpoint.Height);
+		var headersWithHeights = _blockHeaderSqliteRepository.FetchAll(checkpoint.Height);
 
-		if (blockHeaders.Length == 0)
+		if (headersWithHeights.Length == 0)
 		{
 			// Add the checkpoint block header.
 			bool added = _blockHeaderSqliteRepository.TryAppend(checkpoint.Header, checkpoint.Height);
@@ -208,14 +208,14 @@ public class Global
 		}
 		else
 		{
-			foreach ((var header, var height) in blockHeaders)
+			foreach (var headerWithHeight in headersWithHeights)
 			{
-				if (header.HashPrevBlock != _blockHeaders.Tip!.HashBlock)
+				if (headerWithHeight.Header.HashPrevBlock != _blockHeaders.Tip!.HashBlock)
 				{
 					break;
 				}
 
-				_blockHeaders.SetTip(new ChainedBlock(header, (int)height));
+				_blockHeaders.SetTip(headerWithHeight.ToChainedBlock());
 			}
 		}
 
@@ -279,7 +279,7 @@ public class Global
 
 		var torEndpoint = Config.UseTor != TorMode.Disabled ? TorSettings.SocksEndpoint : null;
 		IDnsResolver dnsResolver = torEndpoint is not null
-			? new DnsSocksResolver(torEndpoint){ StreamIsolation = true }
+			? new DnsSocksResolver(torEndpoint) { StreamIsolation = true }
 			: DnsResolver.Instance;
 
 		var manager = new P2pConnectionManager(Network, EventBus, dnsResolver, connectionTimeout: TimeSpan.FromSeconds(15), torSocks5: torEndpoint);
@@ -358,7 +358,7 @@ public class Global
 			"mempoolspace" => FeeRateProviders.Composed([mempoolSpaceFeeProvider, blockstreamInfoFeeProvider]),
 			"blockstreaminfo" => FeeRateProviders.Composed([blockstreamInfoFeeProvider, mempoolSpaceFeeProvider]),
 			"" or "none" => FeeRateProviders.NoneAsync(),
-			var providerName => throw new ArgumentException( $"Not supported fee rate estimations provider '{providerName}'. Default: '{Constants.DefaultFeeRateEstimationProvider}'")
+			var providerName => throw new ArgumentException($"Not supported fee rate estimations provider '{providerName}'. Default: '{Constants.DefaultFeeRateEstimationProvider}'")
 		};
 
 		feeRateProvider = _bitcoinRpcClient is not null
@@ -429,7 +429,7 @@ public class Global
 		else
 		{
 			var errorBecauseIndexIsDisabled = supportsBlockFiltersResult.Error;
-			if( errorBecauseIndexIsDisabled)
+			if (errorBecauseIndexIsDisabled)
 			{
 				Logger.LogInfo("\nWasabi is connected to a bitcoin RPC that doesn't provides compact filters (BIP158)."
 								+ "\nCompact filters are disabled by default in Bitcoin and you have to enable them."
@@ -444,10 +444,10 @@ public class Global
 								+ "\nwait for it to create the filters, what can take some time."
 								+ "\n-----------------------------------------------------------------------------------------");
 			}
-			else if(!string.IsNullOrWhiteSpace(Config.BitcoinRpcUri))
+			else if (!string.IsNullOrWhiteSpace(Config.BitcoinRpcUri))
 			{
 				Logger.LogWarning($"Was not able to connect to the Bitcoin RPC server '{Config.BitcoinRpcUri}' with the credentials provided. " +
-				                  "Please configure valid RPC credentials in settings and restart.");
+								  "Please configure valid RPC credentials in settings and restart.");
 			}
 			else
 			{
@@ -481,12 +481,12 @@ public class Global
 
 		ExchangeRateProvider exchangeRateProvider = Config.ExchangeRateProvider.ToLower() switch
 		{
-			"mempoolspace" => ExchangeRateProviders.Composed([mempoolSpaceProvider, blockchainInfoProvider, coinGeckoProvider, geminiProvider ]),
+			"mempoolspace" => ExchangeRateProviders.Composed([mempoolSpaceProvider, blockchainInfoProvider, coinGeckoProvider, geminiProvider]),
 			"blockchaininfo" => ExchangeRateProviders.Composed([blockchainInfoProvider, mempoolSpaceProvider, coinGeckoProvider, geminiProvider]),
 			"coingecko" => ExchangeRateProviders.Composed([coinGeckoProvider, mempoolSpaceProvider, blockchainInfoProvider, geminiProvider]),
-			"gemini" => ExchangeRateProviders.Composed([geminiProvider, mempoolSpaceProvider, blockchainInfoProvider, coinGeckoProvider, ]),
+			"gemini" => ExchangeRateProviders.Composed([geminiProvider, mempoolSpaceProvider, blockchainInfoProvider, coinGeckoProvider,]),
 			"" or "none" => ExchangeRateProviders.NoneAsync(),
-			var providerName => throw new ArgumentException( $"Not supported exchange rate provider '{providerName}'. Default: '{Constants.DefaultExchangeRateProvider}'")
+			var providerName => throw new ArgumentException($"Not supported exchange rate provider '{providerName}'. Default: '{Constants.DefaultExchangeRateProvider}'")
 		};
 
 		var exchangeRateUpdater = Spawn(ExchangeRateUpdater.ServiceName,
@@ -576,7 +576,7 @@ public class Global
 			: checkpointHeight;
 		var birthHeight = WalletManager.GetEarliestBirthHeight();
 		var worstBestHeight = WalletManager.GetWorstBestHeight();
-		return (ChainHeight) Height.Min(checkpointHeight, ((ChainHeight?[]) [transactionHeight, birthHeight, worstBestHeight]).DropNulls());
+		return (ChainHeight)Height.Min(checkpointHeight, ((ChainHeight?[])[transactionHeight, birthHeight, worstBestHeight]).DropNulls());
 	}
 
 	public async Task InitializeAsync(bool initializeSleepInhibitor, TerminateService terminateService, CancellationToken cancellationToken)
@@ -733,7 +733,7 @@ public class Global
 		};
 		var coordinatorHttpClientFactory = new CoordinatorHttpClientFactory(coordinatorUri, BuildHttpClientFactory(coordinatorHttpClientConfig));
 
-		var wabiSabiStatusProvider =  new WabiSabiHttpApiClient("satoshi-coordination", coordinatorHttpClientFactory);
+		var wabiSabiStatusProvider = new WabiSabiHttpApiClient("satoshi-coordination", coordinatorHttpClientFactory);
 		var roundUpdater = Spawn("RoundUpdater",
 			Service("WabiSabi Rounds Updater",
 				EventDriven(
@@ -788,23 +788,25 @@ public class Global
 
 	private void SaveBlockHeaders()
 	{
-		if (_blockHeaders.Tip is null || !_blockHeaderSqliteRepository.TryGetFirst(out _, out var baseHeight))
+		if (_blockHeaders.Tip is null || !_blockHeaderSqliteRepository.TryGetFirst(out var headerAndHeight))
 		{
 			Logger.LogWarning("Block header chain is empty, or SQLite table is empty.");
 			return;
 		}
 
+		var baseHeight = headerAndHeight.Height;
+
 		// Drop stored rows that are no longer on the best chain.
-		while (_blockHeaderSqliteRepository.TryGetLast(out var storedHeader, out var storedHeight))
+		while (_blockHeaderSqliteRepository.TryGetLast(out var dbRecord))
 		{
-			if (storedHeight < baseHeight)
+			if (dbRecord.Height < baseHeight)
 			{
 				_blockHeaderSqliteRepository.Clear();
 				break;
 			}
 
-			var chainedBlock = _blockHeaders.GetBlock((int)storedHeight);
-			if (chainedBlock is not null && chainedBlock.HashBlock == storedHeader.GetHash())
+			var chainedBlock = _blockHeaders.GetBlock((int)dbRecord.Height);
+			if (chainedBlock is not null && chainedBlock.HashBlock == dbRecord.Header.GetHash())
 			{
 				// Fork point found.
 				break;
@@ -813,7 +815,10 @@ public class Global
 			_blockHeaderSqliteRepository.TryRemoveLast(out _);
 		}
 
-		var storedTipHeight = _blockHeaderSqliteRepository.TryGetLast(out _, out var h) ? h : baseHeight;
+		var storedTipHeight = _blockHeaderSqliteRepository.TryGetLast(out var lastDbRecord)
+			? lastDbRecord.Height
+			: baseHeight;
+
 		var forkBlock = _blockHeaders.GetBlock((int)storedTipHeight);
 		if (forkBlock is null)
 		{

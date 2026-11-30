@@ -1,5 +1,8 @@
 using Microsoft.Data.Sqlite;
 using System.Diagnostics.CodeAnalysis;
+using WalletWasabi.Blockchain.Blocks;
+using WalletWasabi.Models;
+using static WalletWasabi.Userfacing.Bip321.Bip321UriParser;
 
 namespace WalletWasabi.Storages;
 
@@ -28,7 +31,7 @@ public class BlockHeaderSqliteRepository
 	/// Returns all block headers with height ≥ than the given one.
 	/// </summary>
 	/// <param name="limit">If a maximum number is specified, the number of returned records is limited to this value.</param>
-	public ImmutableArray<(BlockHeader, uint Height)> FetchAll(uint fromHeight, int limit = -1)
+	public ImmutableArray<BlockHeaderAndHeight> FetchAll(uint fromHeight, int limit = -1)
 	{
 		using var connection = _connectionFactory();
 		using var command = connection.CreateCommand();
@@ -39,12 +42,12 @@ public class BlockHeaderSqliteRepository
 
 		using var reader = command.ExecuteReader();
 
-		var result = ImmutableArray.CreateBuilder<(BlockHeader, uint)>();
+		var result = ImmutableArray.CreateBuilder<BlockHeaderAndHeight>();
 
 		while (reader.Read())
 		{
-			var row = ReadRow(reader, out var height);
-			result.Add((row, height));
+			var item = ReadRow(reader);
+			result.Add(item);
 		}
 
 		return result.ToImmutable();
@@ -53,7 +56,7 @@ public class BlockHeaderSqliteRepository
 	/// <summary>
 	/// Tries to get the block header with the lowest height from the database table (i.e. a checkpoint).
 	/// </summary>
-	public bool TryGetFirst([NotNullWhen(true)] out BlockHeader? header, out uint height)
+	public bool TryGetFirst([NotNullWhen(true)] out BlockHeaderAndHeight? result)
 	{
 		using var connection = _connectionFactory();
 		using var command = connection.CreateCommand();
@@ -63,20 +66,19 @@ public class BlockHeaderSqliteRepository
 
 		if (!reader.Read())
 		{
-			header = null;
-			height = default;
+			result = null;
 			return false;
 		}
 
 		// Stored block headers are considered to be valid.
-		header = ReadRow(reader, out height);
+		result = ReadRow(reader);
 		return true;
 	}
 
 	/// <summary>
 	/// Tries to get the block header with the highest height from the database table.
 	/// </summary>
-	public bool TryGetLast([NotNullWhen(true)] out BlockHeader? header, out uint height)
+	public bool TryGetLast([NotNullWhen(true)] out BlockHeaderAndHeight? result)
 	{
 		using var connection = _connectionFactory();
 		using var command = connection.CreateCommand();
@@ -86,20 +88,19 @@ public class BlockHeaderSqliteRepository
 
 		if (!reader.Read())
 		{
-			header = null;
-			height = default;
+			result = null;
 			return false;
 		}
 
 		// Stored block headers are considered to be valid.
-		header = ReadRow(reader, out height);
+		result = ReadRow(reader);
 		return true;
 	}
 
 	/// <summary>
 	/// Removes the block header with the highest height from the database table.
 	/// </summary>
-	public bool TryRemoveLast([NotNullWhen(true)] out BlockHeader? header)
+	public bool TryRemoveLast([NotNullWhen(true)] out BlockHeaderAndHeight? header)
 	{
 		using var connection = _connectionFactory();
 		using var command = connection.CreateCommand();
@@ -114,13 +115,13 @@ public class BlockHeaderSqliteRepository
 		}
 
 		// Stored block headers are considered to be valid.
-		header = ReadRow(reader, out _);
+		header = ReadRow(reader);
 		return true;
 	}	
 
-	private BlockHeader ReadRow(SqliteDataReader reader, out uint height)
+	private BlockHeaderAndHeight ReadRow(SqliteDataReader reader)
 	{
-		height = (uint)reader.GetInt64(0);
+		var height = (uint)reader.GetInt64(0);
 
 		var header = _network.Consensus.ConsensusFactory.CreateBlockHeader();
 		header.Version = reader.GetInt32(2);
@@ -137,7 +138,8 @@ public class BlockHeaderSqliteRepository
 			throw new InvalidOperationException("Invalid block hash detected.");
 		}
 
-		return header;
+
+		return new BlockHeaderAndHeight(height, header);
 	}
 
 	/// <summary>
