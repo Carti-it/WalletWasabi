@@ -1,7 +1,7 @@
 namespace WalletWasabi.Blockchain.Blocks;
 
 /// <summary>
-/// Block headers the <see cref="ConcurrentChain">block header chain</see> can start from.
+/// Block headers the block header chain can start from.
 /// </summary>
 /// <remarks>Each entry is the first block of a difficulty period (i.e. <c>height % 2016 == 0</c>) at or below a filter checkpoint of its network, so later retargets can be validated.</remarks>
 public static class BlockHeaderCheckpoints

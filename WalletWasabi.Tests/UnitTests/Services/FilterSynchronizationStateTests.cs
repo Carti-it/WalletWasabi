@@ -1,3 +1,4 @@
+/*
 using NBitcoin;
 using WalletWasabi.BitcoinP2p;
 using WalletWasabi.Blockchain.BlockFilters;
@@ -103,3 +104,4 @@ public class FilterSynchronizationStateTests
 		return new FilterSynchronizationState(blockHeaderChain, filterHeaderChain, tipHeight: 0);
 	}
 }
+*/

@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using WalletWasabi.Blockchain.BlockFilters;
 using WalletWasabi.Blockchain.Blocks;
 using WalletWasabi.Services;
+using WalletWasabi.Storages;
 
 namespace WalletWasabi.BitcoinP2p;
 
@@ -14,7 +15,7 @@ public class FilterSynchronizationState
 	private const int MaxLookaheadRanges = 25;
 
 	private readonly Lock _lock = new();
-	private readonly ConcurrentChain _blockHeaderChain;
+	private readonly BlockHeaderSqliteRepository _blockHeaderSqliteRepository;
 	private readonly FilterHeaderChain _filterHeaderChain;
 	private readonly EventBus? _eventBus;
 
@@ -25,10 +26,10 @@ public class FilterSynchronizationState
 
 	private readonly SortedDictionary<uint, UnvalidatedHeaderResponse> _bufferedHeaderResponses = [];
 
-	public FilterSynchronizationState(ConcurrentChain blockHeaderChain, FilterHeaderChain filterHeaderChain, ChainHeight tipHeight,
+	public FilterSynchronizationState(BlockHeaderSqliteRepository blockHeaderSqliteRepository, FilterHeaderChain filterHeaderChain, ChainHeight tipHeight,
 		EventBus? eventBus = null)
 	{
-		_blockHeaderChain = blockHeaderChain;
+		_blockHeaderSqliteRepository = blockHeaderSqliteRepository;
 		_filterHeaderChain = filterHeaderChain;
 		_eventBus = eventBus;
 
@@ -45,7 +46,7 @@ public class FilterSynchronizationState
 		{
 			RewindTrackersToFilterHeaderTipNoLock();
 
-			var chainTip = _blockHeaderChain.Tip;
+			var chainTip = _blockHeaderSqliteRepository.Tip;
 
 			// Find the next range to assign (respecting max lookahead limit)
 			// Also skip ranges that are already buffered awaiting validation
@@ -65,7 +66,7 @@ public class FilterSynchronizationState
 			var stopHeight = (uint) Math.Min(nextRangeStart + HeadersPerRequest - 1, chainTip.Height);
 
 			// Get the stop block hash
-			var stopBlock = _blockHeaderChain.GetBlock((int) stopHeight);
+			var stopBlock = _blockHeaderSqliteRepository.GetBlock(stopHeight);
 
 			// Track this assignment so other nodes don't get the same range
 			_headerTracker.AddActiveAssignment(nextRangeStart, stopHeight);
@@ -131,7 +132,7 @@ public class FilterSynchronizationState
 			for (var i = 0; i < filterHashes.Count; i++)
 			{
 				var height = assignment.StartHeight + (uint)i;
-				var block = _blockHeaderChain.GetBlock((int)height);
+				var block = _blockHeaderSqliteRepository.GetBlock(height);
 				if (block == null)
 				{
 					var reason = $"Block header not found at height {height}, aborting batch validation";
@@ -332,7 +333,7 @@ public class FilterSynchronizationState
 			var stopHeight = Math.Min(nextRangeStart + FiltersPerRequest - 1, filterHeadersTip.Height);
 
 			// Get the stop block hash
-			var stopBlock = _blockHeaderChain.GetBlock((int) stopHeight);
+			var stopBlock = _blockHeaderSqliteRepository.GetBlock(stopHeight);
 
 			// Track this assignment so other nodes don't get the same page
 			_filterTracker.AddActiveAssignment(nextRangeStart, stopHeight);
@@ -390,7 +391,7 @@ public class FilterSynchronizationState
 				return false;
 			}
 
-			var anchorBlock = _blockHeaderChain.GetBlock((int)fromHeight);
+			var anchorBlock = _blockHeaderSqliteRepository.GetBlock(fromHeight);
 			if (anchorBlock is null || anchorBlock.HashBlock != fromHash)
 			{
 				return MarkReorg($"Block {fromHash} at height {fromHeight} not found or mismatched in block header chain. Reorg detected.");
@@ -410,7 +411,7 @@ public class FilterSynchronizationState
 					return MarkReorg($"Missing filter header at height {h}. Reorg detected.");
 				}
 
-				var block = _blockHeaderChain.GetBlock((int)h);
+				var block = _blockHeaderSqliteRepository.GetBlock(h);
 				if (block is null)
 				{
 					return MarkReorg($"Missing block header at height {h}. Reorg detected.");

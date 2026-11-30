@@ -17,7 +17,13 @@ public class BlockHeaderSqliteRepository
 	{
 		_network = network;
 		_connectionFactory = connectionFactory;
+		Height = 0;
+		Tip = null!;
 	}
+
+	public ChainHeight Height { get; internal set; }
+
+	public ChainedBlock Tip { get; set; }
 
 	/// <summary>
 	/// Creates and opens a new pooled connection.
@@ -93,6 +99,16 @@ public class BlockHeaderSqliteRepository
 		// Stored block headers are considered to be valid.
 		result = ReadRow(reader);
 		return true;
+	}
+
+	public ChainedBlock GetBlock(uint256 stopHash)
+	{
+		throw new NotImplementedException();
+	}
+
+	public ChainedBlock GetBlock(uint height)
+	{
+		throw new NotImplementedException();
 	}
 
 	/// <summary>
@@ -255,5 +271,15 @@ public class BlockHeaderSqliteRepository
 		int affectedLines = createCommand.ExecuteNonQuery();
 
 		return affectedLines > 0;
+	}
+
+	public void SetTip(ChainedBlock chainedBlock)
+	{
+		throw new NotImplementedException();
+	}
+
+	internal IEnumerable<ChainedBlock> EnumerateAfter(uint256 fromHash)
+	{
+		throw new NotImplementedException();
 	}
 }

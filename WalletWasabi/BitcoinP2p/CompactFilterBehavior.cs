@@ -3,13 +3,14 @@ using NBitcoin.Protocol.Behaviors;
 using WalletWasabi.Blockchain.BlockFilters;
 using WalletWasabi.Blockchain.Blocks;
 using WalletWasabi.Services;
+using WalletWasabi.Storages;
 using static WalletWasabi.BitcoinP2p.FilterSynchronizationState;
 
 namespace WalletWasabi.BitcoinP2p;
 
 public class CompactFilterBehavior(
 	FilterSynchronizationState synchronizationState,
-	ConcurrentChain blockHeaderChain,
+	BlockHeaderSqliteRepository blockHeaderSqliteRepository,
 	EventBus eventBus)
 	: NodeBehavior
 {
@@ -85,7 +86,7 @@ public class CompactFilterBehavior(
 	}
 
 	public override object Clone() =>
-		new CompactFilterBehavior(synchronizationState, blockHeaderChain, eventBus);
+		new CompactFilterBehavior(synchronizationState, blockHeaderSqliteRepository, eventBus);
 
 	private void OnStateChanged(Node node, NodeState oldState)
 	{
@@ -166,7 +167,7 @@ public class CompactFilterBehavior(
 		assignment.CountReceivedBytes(batchCount * 32L);
 
 		// Resolve the stop block to validate the response
-		var stopBlock = blockHeaderChain.GetBlock(cfHeaders.StopHash);
+		var stopBlock = blockHeaderSqliteRepository.GetBlock(cfHeaders.StopHash);
 		if (stopBlock == null)
 		{
 			return;
@@ -326,7 +327,7 @@ public class CompactFilterBehavior(
 			}
 
 			// Get block info for the SmartHeader
-			var block = blockHeaderChain.GetBlock((int) height);
+			var block = blockHeaderSqliteRepository.GetBlock(height);
 			if (block is null)
 			{
 				Logger.LogWarning($"Block header not available for height {height}");

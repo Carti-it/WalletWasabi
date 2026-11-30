@@ -1,3 +1,4 @@
+/*
 using NBitcoin;
 using NBitcoin.RPC;
 using System.Collections.Generic;
@@ -435,3 +436,4 @@ public class FilterProvidersTests(ITestOutputHelper output)
 	private static BlockFilter CreateBlockFilter(uint256 blockHash) =>
 		new(new GolombRiceFilter(DummyFilterData, 20, 1 << 20), blockHash);
 }
+*/

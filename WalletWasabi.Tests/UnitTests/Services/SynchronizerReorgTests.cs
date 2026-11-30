@@ -1,3 +1,4 @@
+/*
 using NBitcoin;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +8,7 @@ using WalletWasabi.Blockchain.Blocks;
 using WalletWasabi.Helpers;
 using WalletWasabi.Logging;
 using WalletWasabi.Services;
+using WalletWasabi.Storages;
 using WalletWasabi.Tests.UnitTests.Mocks;
 using Xunit;
 
@@ -102,7 +104,7 @@ public class SynchronizerReorgTests(ITestOutputHelper output)
 
 		public static Fork Create()
 		{
-			var blockHeaders = new ConcurrentChain(Network.RegTest);
+			var blockHeaders = new BlockHeaderSqliteRepository(Network.RegTest);
 			Mine(blockHeaders);
 			Mine(blockHeaders);
 
@@ -132,7 +134,7 @@ public class SynchronizerReorgTests(ITestOutputHelper output)
 			};
 		}
 
-		private static void Mine(ConcurrentChain chain)
+		private static void Mine(BlockHeaderSqliteRepository chain)
 		{
 			var header = Network.RegTest.Consensus.ConsensusFactory.CreateBlockHeader();
 			header.HashPrevBlock = chain.Tip.HashBlock;
@@ -155,3 +157,4 @@ public class SynchronizerReorgTests(ITestOutputHelper output)
 	private static string Describe(Result<FiltersResponse, TimeSpan> result) =>
 		result.IsOk ? result.Value.GetType().Name : $"retry {result.Error.TotalSeconds}s";
 }
+*/

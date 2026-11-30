@@ -12,6 +12,8 @@ public class BlockFilterSqliteRepository
 {
 	private readonly SqliteConnectionFactory _connectionFactory;
 
+	public ChainedBlock? Tip { get; internal set; }
+
 	public BlockFilterSqliteRepository(SqliteConnectionFactory connectionFactory)
 	{
 		_connectionFactory = connectionFactory;

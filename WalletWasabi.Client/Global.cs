@@ -102,8 +102,6 @@ public class Global
 
 		ExternalSourcesHttpClientFactory = BuildHttpClientFactory();
 
-		_blockHeaders = new ConcurrentChain();
-
 		_p2pConnectionManager = ConfigureP2pConnectionManager();
 		_bitcoinRpcClient = ConfigureBitcoinRpcClient();
 		var cpfpProvider = ConfigureCpfpInfoProvider();
@@ -142,7 +140,6 @@ public class Global
 	private TorManager? _torManager;
 	private readonly IRPCClient? _bitcoinRpcClient;
 	private CoinPrison? _coinPrison;
-	private readonly ConcurrentChain _blockHeaders;
 	private readonly Timer _ticker;
 	private readonly ComposedDisposable _disposables = new();
 	private readonly MempoolService _mempoolService;
@@ -188,7 +185,7 @@ public class Global
 			FilterCheckpoints.GetMostRecentCheckpoint(Network).Header.Height;
 		var checkpoint = BlockHeaderCheckpoints.GetCheckpoint(Network, firstFilterHeight);
 
-		_blockHeaders.SetTip(checkpoint.ToChainedBlock());
+		// _blockHeaders.SetTip(checkpoint.ToChainedBlock());
 
 		if (Network == Network.RegTest)
 		{
@@ -211,16 +208,16 @@ public class Global
 		{
 			foreach (var headerWithHeight in headersWithHeights)
 			{
-				if (headerWithHeight.Header.HashPrevBlock != _blockHeaders.Tip!.HashBlock)
+				if (headerWithHeight.Header.HashPrevBlock != _blockHeaderSqliteRepository.Tip!.HashBlock)
 				{
 					break;
 				}
 
-				_blockHeaders.SetTip(headerWithHeight.ToChainedBlock());
+                _blockHeaderSqliteRepository.SetTip(headerWithHeight.ToChainedBlock());
 			}
 		}
 
-		Logger.LogInfo($"Block header chain tip is {_blockHeaders.Tip!.Height}.");
+		Logger.LogInfo($"Block header chain tip is {_blockHeaderSqliteRepository.Tip!.Height}.");
 	}
 
 	private P2pConnectionManager ConfigureP2pConnectionManager()
@@ -285,7 +282,7 @@ public class Global
 
 		var manager = new P2pConnectionManager(Network, EventBus, dnsResolver, connectionTimeout: TimeSpan.FromSeconds(15), torSocks5: torEndpoint);
 
-		manager.AddBehavior(new BlockHeaderSyncBehavior(_blockHeaders, FilterHeaders, EventBus));
+		manager.AddBehavior(new BlockHeaderSyncBehavior(_blockHeaderSqliteRepository, FilterHeaders, EventBus));
 
 		if (!Config.BlockOnlyMode)
 		{
@@ -401,16 +398,16 @@ public class Global
 			.ConfigureAwait(false);
 
 		var filtersProvider = supportsBlockFiltersResult
-			.Map(_ => FilterProviders.CreateBitcoinRpcFilterProvider(_bitcoinRpcClient!, _blockHeaders))
+			.Map(_ => FilterProviders.CreateBitcoinRpcFilterProvider(_bitcoinRpcClient!, _blockHeaderSqliteRepository))
 			.Match(
 				rpcProvider => rpcProvider,
 				_ =>
 				{
 					var tip = FilterManager.GetTip()!.Header;
-					var synchronizationState = new FilterSynchronizationState(_blockHeaders, FilterHeaders, tip.Height, EventBus);
-					_p2pConnectionManager.AddBehavior(new CompactFilterBehavior(synchronizationState, _blockHeaders, EventBus));
+					var synchronizationState = new FilterSynchronizationState(_blockHeaderSqliteRepository, FilterHeaders, tip.Height, EventBus);
+					_p2pConnectionManager.AddBehavior(new CompactFilterBehavior(synchronizationState, _blockHeaderSqliteRepository, EventBus));
 
-					return FilterProviders.CreateBitcoinP2pFilterProvider(FilterHeaders, _blockHeaders, synchronizationState);
+					return FilterProviders.CreateBitcoinP2pFilterProvider(FilterHeaders, _blockHeaderSqliteRepository, synchronizationState);
 				});
 
 
@@ -784,65 +781,8 @@ public class Global
 	}
 
 	public ImmutableArray<Node> GetNodes() => _p2pConnectionManager.Nodes;
-	public uint GetBlockHeadersTipHeight() => (uint)(_blockHeaders.Tip?.Height ?? 0);
+	public uint GetBlockHeadersTipHeight() => (uint)(_blockHeaderSqliteRepository.Tip?.Height ?? 0);
 	public int GetPeerCount() => _p2pConnectionManager.Nodes.Length;
-
-	private void SaveBlockHeaders()
-	{
-		if (_blockHeaders.Tip is null || !_blockHeaderSqliteRepository.TryGetFirst(out var headerAndHeight))
-		{
-			Logger.LogWarning("Block header chain is empty, or SQLite table is empty.");
-			return;
-		}
-
-		var baseHeight = headerAndHeight.Height;
-
-		// Drop stored rows that are no longer on the best chain.
-		while (_blockHeaderSqliteRepository.TryGetLast(out var dbRecord))
-		{
-			if (dbRecord.Height < baseHeight)
-			{
-				_blockHeaderSqliteRepository.Clear();
-				break;
-			}
-
-			var chainedBlock = _blockHeaders.GetBlock((int)dbRecord.Height);
-			if (chainedBlock is not null && chainedBlock.HashBlock == dbRecord.Header.GetHash())
-			{
-				// Fork point found.
-				break;
-			}
-
-			_blockHeaderSqliteRepository.TryRemoveLast(out _);
-		}
-
-		var storedTipHeight = _blockHeaderSqliteRepository.TryGetLast(out var lastDbRecord)
-			? lastDbRecord.Height
-			: baseHeight;
-
-		var forkBlock = _blockHeaders.GetBlock((int)storedTipHeight);
-		if (forkBlock is null)
-		{
-			Logger.LogWarning($"Block at height {storedTipHeight} not found in the chain.");
-			return;
-		}
-
-		// Append the missing headers, if any.
-		var sw = Stopwatch.StartNew();
-
-		var toStore = _blockHeaders.EnumerateAfter(forkBlock);
-		if (toStore.Any())
-		{
-			if (_blockHeaderSqliteRepository.TryAppendMany(toStore, out var count))
-			{
-				Logger.LogInfo($"Saved {count} block headers in {sw.ElapsedMilliseconds} ms.");
-			}
-			else
-			{
-				Logger.LogInfo($"Failed to store all block headers. Saved only {count} block headers in {sw.ElapsedMilliseconds} ms.");
-			}
-		}
-	}
 
 	public async Task DisposeAsync()
 	{
@@ -872,11 +812,6 @@ public class Global
 				catch (Exception ex)
 				{
 					Logger.LogError($"Error during {nameof(WalletManager.RemoveAndStopAllAsync)}: {ex}");
-				}
-
-				if (Network != Network.RegTest)
-				{
-					SaveBlockHeaders();
 				}
 
 				if (RpcServer is { } rpcServer)

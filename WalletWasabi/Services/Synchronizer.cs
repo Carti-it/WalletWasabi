@@ -30,25 +30,25 @@ public static class FilterProviders
 	private static readonly FiltersResponse.BestBlockUnknown BestBlockUnknown = new();
 	private static FiltersResponse.NewFiltersAvailable NewFiltersAvailable(ChainHeight bestHeight, FilterModel[] filters) => new(bestHeight, filters);
 
-	public static FilterProvider CreateBitcoinRpcFilterProvider(IRPCClient bitcoinClient, ConcurrentChain blockHeaderChain) =>
+	public static FilterProvider CreateBitcoinRpcFilterProvider(IRPCClient bitcoinClient, BlockHeaderSqliteRepository blockHeaderChain) =>
 		(fromHeight, fromHash, cancellationToken) => GetFiltersFromBitcoinRpcAsync(bitcoinClient, blockHeaderChain, fromHash, fromHeight, cancellationToken);
 
-	public static FilterProvider CreateBitcoinP2pFilterProvider(FilterHeaderChain filterHeadersChain, ConcurrentChain blockHeadersChain, FilterSynchronizationState synchronizationState) =>
+	public static FilterProvider CreateBitcoinP2pFilterProvider(FilterHeaderChain filterHeadersChain, BlockHeaderSqliteRepository blockHeadersChain, FilterSynchronizationState synchronizationState) =>
 		(fromHeight, fromHash, cancellationToken) => GetFiltersFromBitcoinP2pAsync(filterHeadersChain, blockHeadersChain, synchronizationState, fromHeight, fromHash, cancellationToken);
 
 	/// <returns>Result with a best blockchain height along with block hashes to retrieve, or a failure indicating a reorg.</returns>
 	private static async Task<Result<(ChainHeight BestHeight, uint256[] BlockHashes), bool>> GetBlockHashesAsync(IRPCClient bitcoinRpcClient,
-		ConcurrentChain blockHeaderChain, uint256 fromHash, uint fromHeight, CancellationToken cancellationToken)
+		BlockHeaderSqliteRepository blockHeaderSqliteRepository, uint256 fromHash, uint fromHeight, CancellationToken cancellationToken)
 	{
-		if (blockHeaderChain.Tip?.Height > fromHeight)
+		if (blockHeaderSqliteRepository.Tip?.Height > fromHeight)
 		{
-			var chainBlockHashes = blockHeaderChain
+			var chainBlockHashes = blockHeaderSqliteRepository
 				.EnumerateAfter(fromHash)
 				.Select(x => x.HashBlock)
 				.Take(MaxFiltersPerBitcoinRpcRequest)
 				.ToArray();
 
-			return (BestHeight: (uint)blockHeaderChain.Tip.Height, BlockHashes: chainBlockHashes);
+			return (BestHeight: (uint)blockHeaderSqliteRepository.Tip.Height, BlockHashes: chainBlockHashes);
 		}
 
 		var currentHeight = await bitcoinRpcClient.GetBlockCountAsync(cancellationToken).ConfigureAwait(false);
@@ -103,29 +103,29 @@ public static class FilterProviders
 	/// The stored filter tip is orphaned when the block header chain has reached its height
 	/// but no longer contains its hash there (the block lost a reorg).
 	/// </summary>
-	private static bool IsOrphanedFilterTip(ConcurrentChain blockHeaderChain, uint fromHeight, uint256 fromHash)
+	private static bool IsOrphanedFilterTip(BlockHeaderSqliteRepository blockHeaderSqliteRepository, uint fromHeight, uint256 fromHash)
 	{
-		if (blockHeaderChain.Tip is not { } headerTip || headerTip.Height < fromHeight)
+		if (blockHeaderSqliteRepository.Tip is not { } headerTip || headerTip.Height < fromHeight)
 		{
 			// The header chain is behind the stored tip, so it cannot contradict it.
 			return false;
 		}
 
-		var storedTipBlock = blockHeaderChain.GetBlock(fromHash);
+		var storedTipBlock = blockHeaderSqliteRepository.GetBlock(fromHash);
 		return storedTipBlock is null || storedTipBlock.Height != (int)fromHeight;
 	}
 
-	private static async Task<FilterFetchingResult> GetFiltersFromBitcoinRpcAsync(IRPCClient bitcoinRpcClient, ConcurrentChain blockHeaderChain, uint256 fromHash, uint fromHeight, CancellationToken cancellationToken)
+	private static async Task<FilterFetchingResult> GetFiltersFromBitcoinRpcAsync(IRPCClient bitcoinRpcClient, BlockHeaderSqliteRepository blockHeaderSqliteRepository, uint256 fromHash, uint fromHeight, CancellationToken cancellationToken)
 	{
 		try
 		{
-			if (IsOrphanedFilterTip(blockHeaderChain, fromHeight, fromHash))
+			if (IsOrphanedFilterTip(blockHeaderSqliteRepository, fromHeight, fromHash))
 			{
 				// Makes the caller remove the orphaned filter from the store.
 				return BestBlockUnknown;
 			}
 
-			var result = await GetBlockHashesAsync(bitcoinRpcClient, blockHeaderChain, fromHash, fromHeight, cancellationToken).ConfigureAwait(false);
+			var result = await GetBlockHashesAsync(bitcoinRpcClient, blockHeaderSqliteRepository, fromHash, fromHeight, cancellationToken).ConfigureAwait(false);
 			if (!result.IsOk)
 			{
 				return BestBlockUnknown;
@@ -176,7 +176,7 @@ public static class FilterProviders
 
 	private static async Task<FilterFetchingResult> GetFiltersFromBitcoinP2pAsync(
 		FilterHeaderChain filterHeadersChain,
-		ConcurrentChain blockHeadersChain,
+		BlockHeaderSqliteRepository blockHeaderSqliteRepository,
 		FilterSynchronizationState synchronizationState,
 		uint fromHeight,
 		uint256 fromHash,
@@ -192,9 +192,9 @@ public static class FilterProviders
 			}
 
 			// Block headers are synchronized from scratch. Filter headers are synchronized from an appropriate checkpoint.
-			if (blockHeadersChain.Height < filterHeadersChain.TipHeight)
+			if (blockHeaderSqliteRepository.Height < filterHeadersChain.TipHeight)
 			{
-				Logger.LogTrace($"Block headers chain is not synchronized yet ({blockHeadersChain.Height} < {filterHeadersChain.TipHeight}). Retrying in {WaitForBlockHeadersToCatchUp.TotalSeconds} seconds.");
+				Logger.LogTrace($"Block headers chain is not synchronized yet ({blockHeaderSqliteRepository.Height} < {filterHeadersChain.TipHeight}). Retrying in {WaitForBlockHeadersToCatchUp.TotalSeconds} seconds.");
 				return FilterFetchingResult.Fail(WaitForBlockHeadersToCatchUp);
 			}
 
@@ -214,7 +214,7 @@ public static class FilterProviders
 			if (filterHeadersTip.Height == fromHeight)
 			{
 				// Filter headers can still be catching up after recovery or a restart.
-				return blockHeadersChain.Height == fromHeight
+				return blockHeaderSqliteRepository.Height == fromHeight
 					? AlreadyOnBestBlock
 					: FilterFetchingResult.Fail(TimeSpan.FromSeconds(1));
 			}
@@ -236,7 +236,7 @@ public static class FilterProviders
 				}
 
 				Logger.LogDebug($"Successfully received {filters.Length} filters from P2P (heights {filters[0].Header.Height}-{filters[^1].Header.Height})");
-				return NewFiltersAvailable((uint)blockHeadersChain.Tip.Height, filters.ToArray());
+				return NewFiltersAvailable((uint)blockHeaderSqliteRepository.Tip.Height, filters.ToArray());
 			}
 			catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
 			{

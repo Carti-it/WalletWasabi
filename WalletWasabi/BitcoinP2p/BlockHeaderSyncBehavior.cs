@@ -2,6 +2,7 @@ using NBitcoin.Protocol;
 using NBitcoin.Protocol.Behaviors;
 using WalletWasabi.Blockchain.Blocks;
 using WalletWasabi.Services;
+using WalletWasabi.Storages;
 
 namespace WalletWasabi.BitcoinP2p;
 
@@ -10,7 +11,7 @@ namespace WalletWasabi.BitcoinP2p;
 /// chain whose first block is a checkpoint (not genesis), so the locator stops at the chain base.
 /// </summary>
 public class BlockHeaderSyncBehavior(
-	ConcurrentChain blockHeaderChain,
+	BlockHeaderSqliteRepository blockHeaderChain,
 	FilterHeaderChain filterHeaderChain,
 	EventBus eventBus)
 	: NodeBehavior

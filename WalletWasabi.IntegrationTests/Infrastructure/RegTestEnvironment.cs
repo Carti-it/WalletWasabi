@@ -31,6 +31,7 @@ public sealed class RegTestEnvironment : IAsyncDisposable
 		string workDir,
 		EventBus eventBus,
 		SharedSqliteStorage sharedSqliteStorage,
+		BlockHeaderSqliteRepository blockHeaderSqliteRepository,
 		FilterManager filterManager,
 		AllTransactionStore transactionStore,
 		FilterHeaderChain filterHeaderChain,
@@ -40,6 +41,7 @@ public sealed class RegTestEnvironment : IAsyncDisposable
 		WorkDir = workDir;
 		EventBus = eventBus;
 		SharedSqliteStorage = sharedSqliteStorage;
+		BlockHeaderSqliteRepository = blockHeaderSqliteRepository;
 		FilterManager = filterManager;
 		TransactionStore = transactionStore;
 		FilterHeaderChain = filterHeaderChain;
@@ -51,6 +53,7 @@ public sealed class RegTestEnvironment : IAsyncDisposable
 	public string WorkDir { get; }
 	public EventBus EventBus { get; }
 	public SharedSqliteStorage SharedSqliteStorage { get; }
+	public BlockHeaderSqliteRepository BlockHeaderSqliteRepository { get; }
 	public FilterManager FilterManager { get; }
 	public AllTransactionStore TransactionStore { get; }
 	public FilterHeaderChain FilterHeaderChain { get; }
@@ -88,6 +91,7 @@ public sealed class RegTestEnvironment : IAsyncDisposable
 		var filterHeaderChain = new FilterHeaderChain();
 
 		var sharedSqliteStorage = SharedSqliteStorage.FromFile(Path.Combine(workDir, "Shared.sqlite"));
+		var blockHeaderSqliteRepository = new BlockHeaderSqliteRepository(fixture.WalletRpcClient.Network, sharedSqliteStorage.GetConnectionFactory());
 		var blockFilterSqliteRepository = new BlockFilterSqliteRepository(sharedSqliteStorage.GetConnectionFactory());
 
 		var filterManager = new FilterManager(
@@ -112,6 +116,7 @@ public sealed class RegTestEnvironment : IAsyncDisposable
 			workDir,
 			eventBus,
 			sharedSqliteStorage,
+			blockHeaderSqliteRepository,
 			filterManager,
 			transactionStore,
 			filterHeaderChain,
@@ -198,7 +203,7 @@ public sealed class RegTestEnvironment : IAsyncDisposable
 	/// </summary>
 	public async Task SyncFiltersP2PAsync(CancellationToken cancellationToken)
 	{
-		var blockHeaderChain = new ConcurrentChain(Network);
+		var blockHeaderChain = BlockHeaderSqliteRepository;
 
 		// Create the filter synchronization state
 		var tip = FilterManager.GetTip();
@@ -271,10 +276,10 @@ public sealed class RegTestEnvironment : IAsyncDisposable
 	/// Builds the block header chain from Bitcoin Core RPC.
 	/// This is needed for reorg detection in the filter provider.
 	/// </summary>
-	private async Task<ConcurrentChain> BuildBlockHeaderChainAsync(CancellationToken cancellationToken)
+	private async Task<BlockHeaderSqliteRepository> BuildBlockHeaderChainAsync(CancellationToken cancellationToken)
 	{
 		// ConcurrentChain(Network) already includes the genesis block
-		var chain = new ConcurrentChain(Network);
+		var chain = BlockHeaderSqliteRepository;
 		var currentHeight = await RpcClient.GetBlockCountAsync(cancellationToken).ConfigureAwait(false);
 
 		// Build chain from height 1 (genesis is already in chain) to current tip
