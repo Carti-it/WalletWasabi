@@ -5,7 +5,7 @@ using WalletWasabi.Blockchain.BlockFilters;
 namespace WalletWasabi.Storages;
 
 /// <summary>
-/// SQLite-based storage for block filters.
+/// SQLite-based storage for compact block filters.
 /// </summary>
 /// <remarks>The implementation is thread-safe because <see cref="SqliteConnection"/> are created per operation. The connection pool is used for efficiency.</remarks>
 public class BlockFilterSqliteRepository
@@ -136,9 +136,9 @@ public class BlockFilterSqliteRepository
 	private FilterModel ReadRow(SqliteDataReader reader)
 	{
 		uint blockHeight = (uint)reader.GetInt64(ordinal: 0);
-		uint256 blockHash = new(reader.GetFieldValue<byte[]>(ordinal: 1));
-		byte[] filterData = reader.GetFieldValue<byte[]>(ordinal: 2);
-		uint256 prevBlockHash = new(reader.GetFieldValue<byte[]>(ordinal: 3));
+		var blockHash = new uint256(reader.GetFieldValue<byte[]>(ordinal: 1));
+		var filterData = reader.GetFieldValue<byte[]>(ordinal: 2);
+		var prevBlockHash = new uint256(reader.GetFieldValue<byte[]>(ordinal: 3));
 		long blockTime = reader.GetInt64(ordinal: 4);
 
 		return FilterModel.Create(blockHeight, blockHash, filterData, prevBlockHash, blockTime);
