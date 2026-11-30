@@ -1,9 +1,9 @@
 namespace WalletWasabi.Blockchain.Blocks;
 
 /// <summary>
-/// Block headers the header chain can start from. Each one is the first block of a difficulty period
-/// (height % 2016 == 0) at or below a filter checkpoint of its network, so later retargets can be validated.
+/// Block headers the <see cref="ConcurrentChain">block header chain</see> can start from.
 /// </summary>
+/// <remarks>Each entry is the first block of a difficulty period (i.e. <c>height % 2016 == 0</c>) at or below a filter checkpoint of its network, so later retargets can be validated.</remarks>
 public static class BlockHeaderCheckpoints
 {
 	private static readonly BlockHeaderAndHeight[] MainNet =
@@ -62,8 +62,10 @@ public static class BlockHeaderCheckpoints
 
 	private static readonly BlockHeaderAndHeight[] SigNet = [new(0, Bitcoin.Instance.Signet.GetGenesis().Header)];
 
-	/// <summary>The checkpoint the chain starts from so that every filter at or above <paramref name="firstFilterHeight"/> has a block header.</summary>
-	public static BlockHeaderAndHeight GetBase(Network network, uint firstFilterHeight) =>
+	/// <summary>
+	/// Gets the checkpoint ensuring block headers exist for filters at or above <paramref name="firstFilterHeight"/>.
+	/// </summary>
+	public static BlockHeaderAndHeight GetCheckpoint(Network network, uint firstFilterHeight) =>
 		GetCheckpointsByNetwork(network).Last(x => x.Height <= firstFilterHeight);
 
 	private static BlockHeaderAndHeight[] GetCheckpointsByNetwork(Network network) =>

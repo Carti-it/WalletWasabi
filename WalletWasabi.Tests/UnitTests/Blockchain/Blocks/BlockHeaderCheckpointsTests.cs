@@ -19,7 +19,7 @@ public class BlockHeaderCheckpointsTests
 		foreach (var checkpoint in FilterCheckpoints.GetCheckpointsByNetwork(network))
 		{
 			var checkpointHeight = checkpoint.Header.Height.Height;
-			var (height, header) = BlockHeaderCheckpoints.GetBase(network, checkpointHeight);
+			var (height, header) = BlockHeaderCheckpoints.GetCheckpoint(network, checkpointHeight);
 
 			Assert.Equal(0u, height % 2016);
 			Assert.InRange(height, checkpointHeight - checkpointHeight % 2016, checkpointHeight);

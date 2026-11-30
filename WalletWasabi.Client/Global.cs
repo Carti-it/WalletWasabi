@@ -186,7 +186,7 @@ public class Global
 	{
 		var firstFilterHeight = FilterManager.GetMinimumBlockHeight() ??
 			FilterCheckpoints.GetMostRecentCheckpoint(Network).Header.Height;
-		var checkpoint = BlockHeaderCheckpoints.GetBase(Network, firstFilterHeight);
+		var checkpoint = BlockHeaderCheckpoints.GetCheckpoint(Network, firstFilterHeight);
 
 		_blockHeaders.SetTip(checkpoint.ToChainedBlock());
 
