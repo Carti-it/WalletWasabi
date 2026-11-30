@@ -187,6 +187,65 @@ public class BlockHeaderSqliteRepository
 	}
 
 	/// <summary>
+	/// Inserts many block headers atomically, in a single transaction, using one prepared command.
+	/// </summary>
+	/// <returns>Number of inserted rows, or <c>-1</c> on failure.</returns>
+	public bool TryAppendMany(IEnumerable<ChainedBlock> blocks, out int count)
+	{
+		var insertedRows = 0;
+
+		try
+		{
+			using var connection = _connectionFactory();
+			using var transaction = connection.BeginTransaction();
+
+			using var command = connection.CreateCommand();
+			command.CommandText = """
+				INSERT INTO block_header (block_height, block_hash, version, prev_block_hash, merkle_root, epoch_block_time, bits, nonce)
+				VALUES ($block_height, $block_hash, $version, $prev_block_hash, $merkle_root, $block_time, $bits, $nonce)
+				""";
+
+			var pHeight = command.Parameters.Add("$block_height", SqliteType.Integer);
+			var pHash = command.Parameters.Add("$block_hash", SqliteType.Blob);
+			var pVersion = command.Parameters.Add("$version", SqliteType.Integer);
+			var pPrev = command.Parameters.Add("$prev_block_hash", SqliteType.Blob);
+			var pMerkle = command.Parameters.Add("$merkle_root", SqliteType.Blob);
+			var pTime = command.Parameters.Add("$block_time", SqliteType.Integer);
+			var pBits = command.Parameters.Add("$bits", SqliteType.Integer);
+			var pNonce = command.Parameters.Add("$nonce", SqliteType.Integer);
+
+			command.Prepare();
+
+			foreach (var block in blocks)
+			{
+				var header = block.Header;
+
+				pHeight.Value = (long)block.Height;
+				pHash.Value = block.HashBlock.ToBytes();
+				pVersion.Value = (long)header.Version;
+				pPrev.Value = header.HashPrevBlock.ToBytes();
+				pMerkle.Value = header.HashMerkleRoot.ToBytes();
+				pTime.Value = (long)Utils.DateTimeToUnixTime(header.BlockTime);
+				pBits.Value = (long)(uint)header.Bits;
+				pNonce.Value = (long)header.Nonce;
+
+				insertedRows += command.ExecuteNonQuery();
+			}
+
+			transaction.Commit();
+			count = insertedRows;
+
+			return true;
+		}
+		catch (SqliteException ex)
+		{
+			Logger.LogError("Failed to save block headers.", ex);
+			count = insertedRows;
+			return false;
+		}
+	}
+
+	/// <summary>
 	/// Clears the table.
 	/// </summary>
 	/// <returns><c>true</c> if at least one row was deleted, <c>false</c> otherwise.</returns>

@@ -827,27 +827,21 @@ public class Global
 			return;
 		}
 
-		// Append the missing headers.
+		// Append the missing headers, if any.
 		var sw = Stopwatch.StartNew();
-		using var connection = _blockHeaderSqliteRepository.CreateConnection();
-		using var transaction = connection.BeginTransaction();
 
-		var count = 0;
-		foreach (var block in _blockHeaders.EnumerateAfter(forkBlock))
+		var toStore = _blockHeaders.EnumerateAfter(forkBlock);
+		if (toStore.Any())
 		{
-			if (!_blockHeaderSqliteRepository.TryAppend(connection, block.Header, (uint)block.Height))
+			if (_blockHeaderSqliteRepository.TryAppendMany(toStore, out var count))
 			{
-				Logger.LogWarning($"Failed to save block header at height {block.Height}. Rolling back.");
-
-				// Roll back the transaction.
-				return;
+				Logger.LogInfo($"Saved {count} block headers in {sw.ElapsedMilliseconds} ms.");
 			}
-
-			count++;
+			else
+			{
+				Logger.LogInfo($"Failed to store all block headers. Saved only {count} block headers in {sw.ElapsedMilliseconds} ms.");
+			}
 		}
-
-		transaction.Commit();
-		Logger.LogInfo($"Saved {count} block headers in {sw.ElapsedMilliseconds} ms.");
 	}
 
 	public async Task DisposeAsync()
