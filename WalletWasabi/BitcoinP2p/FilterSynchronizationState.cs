@@ -57,7 +57,7 @@ public class FilterSynchronizationState
 			}
 
 			// Nothing to fetch if we're caught up
-			if (nextRangeStart > chainTip.Height)
+			if (nextRangeStart > chainTip!.Height)
 			{
 				return false;
 			}

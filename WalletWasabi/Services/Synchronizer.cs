@@ -236,7 +236,7 @@ public static class FilterProviders
 				}
 
 				Logger.LogDebug($"Successfully received {filters.Length} filters from P2P (heights {filters[0].Header.Height}-{filters[^1].Header.Height})");
-				return NewFiltersAvailable((uint)blockHeaderSqliteRepository.Tip.Height, filters.ToArray());
+				return NewFiltersAvailable((uint)blockHeaderSqliteRepository.Tip!.Height, filters.ToArray());
 			}
 			catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
 			{
